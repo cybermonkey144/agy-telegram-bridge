@@ -33,10 +33,7 @@ try {
   cliCommand = 'bash';
 }
 
-let cliProcess = null;
-let isResetting = false;
-let outputBuffer = '';
-let flushTimer = null;
+let hasStarted = false;
 
 // Helper: send HTTP request to Telegram Bot API
 async function telegramCall(method, body = {}) {
@@ -55,7 +52,7 @@ async function telegramCall(method, body = {}) {
 }
 
 // Split long stdout messages to satisfy Telegram's 4096 character limit
-function sendSplitMessages(chatId, text) {
+async function sendSplitMessages(chatId, text) {
   const limit = 3900;
   if (text.length <= limit) {
     return telegramCall('sendMessage', {
@@ -71,7 +68,7 @@ function sendSplitMessages(chatId, text) {
 
   for (const line of lines) {
     if (currentChunk.length + line.length + 1 > limit) {
-      telegramCall('sendMessage', {
+      await telegramCall('sendMessage', {
         chat_id: chatId,
         text: `\`\`\`\n${currentChunk}\n\`\`\``,
         parse_mode: 'Markdown'
@@ -83,7 +80,7 @@ function sendSplitMessages(chatId, text) {
   }
 
   if (currentChunk) {
-    telegramCall('sendMessage', {
+    await telegramCall('sendMessage', {
       chat_id: chatId,
       text: `\`\`\`\n${currentChunk}\n\`\`\``,
       parse_mode: 'Markdown'
@@ -91,59 +88,64 @@ function sendSplitMessages(chatId, text) {
   }
 }
 
-// Buffer output logs and send in aggregated chunks every 1.5 seconds to avoid spamming
-function handleOutput(data) {
-  const text = data.toString();
-  process.stdout.write(text); // Mirror output locally on computer screen
-  outputBuffer += text;
+// Spawns the CLI as a one-off execution and pipes outputs securely
+async function runOneOffPrompt(chatId, prompt) {
+  // Notify the user on Telegram that the bot is typing
+  await telegramCall('sendChatAction', { chat_id: chatId, action: 'typing' });
 
-  if (flushTimer) clearTimeout(flushTimer);
-  flushTimer = setTimeout(async () => {
-    if (outputBuffer.trim()) {
-      await sendSplitMessages(ALLOWED_USER_ID, outputBuffer);
-      outputBuffer = '';
+  let args = [];
+  if (cliCommand === 'agy') {
+    args = ['--print', prompt];
+    if (hasStarted) {
+      args.push('--continue');
+    } else {
+      hasStarted = true;
     }
-  }, 1500);
-}
-
-// Spawn the persistent CLI child process
-function startCli() {
-  if (cliProcess) {
-    try {
-      cliProcess.kill();
-    } catch (e) {}
+  } else {
+    // Fallback to bash
+    args = ['-c', prompt];
   }
 
-  console.log(`🚀 Spawning persistent ${cliCommand} session...`);
-  
-  // Wrap with stdbuf -oL -eL to force line-buffering and prevent buffering issues in pipes
-  cliProcess = spawn('stdbuf', ['-oL', '-eL', cliCommand], {
-    cwd: '/home/clark/agy_zone',
-    env: {
-      ...process.env,
-      FORCE_COLOR: '1' // Keep color ANSI logs readable
-    }
-  });
+  console.log(`🚀 Executing: ${cliCommand} ${args.map(a => '"' + a + '"').join(' ')}`);
 
-  cliProcess.stdout.on('data', handleOutput);
-  cliProcess.stderr.on('data', handleOutput);
-
-  cliProcess.on('close', (code, signal) => {
-    console.log(`⚠️ Active session terminated with code: ${code}, signal: ${signal}`);
-    
-    if (isResetting) {
-      isResetting = false;
-      startCli();
-      return;
-    }
-
-    telegramCall('sendMessage', {
-      chat_id: ALLOWED_USER_ID,
-      text: `⚠️ *Session Closed*: The background CLI process terminated (exit code: ${code}, signal: ${signal}).\nAutomatically restarting a fresh session...`,
-      parse_mode: 'Markdown'
+  return new Promise((resolve) => {
+    const p = spawn(cliCommand, args, {
+      cwd: '/home/clark/agy_zone',
+      env: { ...process.env, FORCE_COLOR: '1' }
     });
-    // Auto-restart
-    setTimeout(startCli, 1000);
+
+    let stdoutData = '';
+    let stderrData = '';
+
+    p.stdout.on('data', (d) => {
+      const text = d.toString();
+      process.stdout.write(text);
+      stdoutData += text;
+    });
+
+    p.stderr.on('data', (d) => {
+      const text = d.toString();
+      process.stderr.write(text);
+      stderrData += text;
+    });
+
+    p.on('close', async (code) => {
+      console.log(`Process exited with code: ${code}`);
+      const output = stdoutData.trim() || stderrData.trim();
+      if (output) {
+        await sendSplitMessages(chatId, output);
+      } else {
+        await telegramCall('sendMessage', {
+          chat_id: chatId,
+          text: `👍 *Success*: Process executed and completed successfully (exit code: ${code}).`,
+          parse_mode: 'Markdown'
+        });
+      }
+      resolve();
+    });
+
+    // Close stdin immediately so the child process runs without waiting for EOF
+    p.stdin.end();
   });
 }
 
@@ -153,13 +155,13 @@ async function runBridge() {
   console.log('\n=========================================');
   console.log('🤖 AgyMobile: Your Agentic Remote Shell');
   console.log(`🔒 Security active: Only responding to User ID ${ALLOWED_USER_ID}`);
-  console.log(`🔌 Process Target: ${cliCommand}`);
+  console.log(`🔌 Process Target: ${cliCommand} (Stateless Continue Mode)`);
   console.log('=========================================\n');
 
   // Welcome user on boot
   await telegramCall('sendMessage', {
     chat_id: ALLOWED_USER_ID,
-    text: `🤖 *AgyMobile is online & connected!*\n\nI have spawned a persistent *${cliCommand}* session in the background.\n\n📱 *How to use:*\n• Just type any instruction to code, edit files, or chat.\n• Send \`/reset\` to wipe the current context and boot a fresh workspace.`,
+    text: `🤖 *AgyMobile is online & connected!*\n\nI have configured a seamless remote connection to *${cliCommand}* on your computer.\n\n📱 *How to use:*\n• Just type any instruction to code, edit files, or chat.\n• Send \`/reset\` to start a fresh conversation session.`,
     parse_mode: 'Markdown'
   });
 
@@ -168,9 +170,6 @@ async function runBridge() {
   if (initialFlush.ok && initialFlush.result.length > 0) {
     lastUpdateId = initialFlush.result[initialFlush.result.length - 1].update_id;
   }
-
-  // Start the background process
-  startCli();
 
   while (true) {
     try {
@@ -198,34 +197,21 @@ async function runBridge() {
               continue;
             }
 
-            console.log(`📬 [Telegram Message] -> Stdin: "${prompt}"`);
+            console.log(`📬 [Telegram Message] -> Received Prompt: "${prompt}"`);
 
             // Check for /reset command
             if (prompt === '/reset' || prompt === '/restart') {
+              hasStarted = false; // Reset the continuation flag
               await telegramCall('sendMessage', {
                 chat_id: ALLOWED_USER_ID,
-                text: '🧹 *Resetting*: Gracefully killing active session and rebooting clean workspace...',
+                text: '🧹 *Reset completed*: Next message will start a fresh conversation session.',
                 parse_mode: 'Markdown'
               });
-              if (cliProcess) {
-                isResetting = true;
-                cliProcess.kill();
-              } else {
-                startCli();
-              }
               continue;
             }
 
-            // Pipe message straight into standard input of running child process
-            if (cliProcess && cliProcess.stdin.writable) {
-              cliProcess.stdin.write(prompt + '\n');
-            } else {
-              await telegramCall('sendMessage', {
-                chat_id: ALLOWED_USER_ID,
-                text: '❌ *Error*: The child process stdin is currently not writable. Re-spawning...'
-              });
-              startCli();
-            }
+            // Run the prompt as a stateless execution
+            await runOneOffPrompt(ALLOWED_USER_ID, prompt);
           }
         }
       }
