@@ -1,0 +1,5 @@
+{
+  "name": "telegram-integration",
+  "version": "1.0.0",
+  "description": "POC Telegram interactive approval hook for Antigravity CLI"
+}

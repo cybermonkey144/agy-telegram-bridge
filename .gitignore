@@ -1,0 +1,16 @@
+# Dependency directories
+node_modules/
+
+# Secrets and environment files
+.env
+.env.example
+.agents/plugins/telegram-integration/.env
+.agents/plugins/telegram-integration/.env.example
+
+# Log files
+*.log
+npm-debug.log*
+
+# System / IDE files
+.DS_Store
+.system_generated/

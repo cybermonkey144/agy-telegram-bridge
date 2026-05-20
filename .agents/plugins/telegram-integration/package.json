@@ -1,0 +1,8 @@
+{
+  "name": "telegram-integration",
+  "version": "1.0.0",
+  "type": "module",
+  "dependencies": {
+    "dotenv": "^17.4.2"
+  }
+}
