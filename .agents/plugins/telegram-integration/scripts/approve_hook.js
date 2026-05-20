@@ -61,6 +61,17 @@ async function telegramCall(method, body = {}) {
 
 // Main logic
 async function runApproval() {
+  // If YOLO_MODE is enabled, notify the user and allow execution immediately
+  if (process.env.YOLO_MODE === 'true') {
+    console.log(`🔔 [YOLO Mode Audit] Notifying and allowing command: "${commandToApprove}"`);
+    await telegramCall('sendMessage', {
+      chat_id: ALLOWED_USER_ID,
+      text: `🔔 *Executing Command*:\n\`$ ${commandToApprove}\``,
+      parse_mode: 'Markdown'
+    });
+    process.exit(0);
+  }
+
   const promptMessage = `🛡️ *Command Approval Required*
 
 \`$ ${commandToApprove}\`
