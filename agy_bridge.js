@@ -112,7 +112,7 @@ async function runOneOffPrompt(chatId, prompt) {
   return new Promise((resolve) => {
     const p = spawn(cliCommand, args, {
       cwd: '/home/clark/agy_zone',
-      env: { ...process.env, FORCE_COLOR: '1' }
+      env: { ...process.env, FORCE_COLOR: '0', TERM: 'dumb', CI: '1' }
     });
 
     let stdoutData = '';
@@ -134,23 +134,27 @@ async function runOneOffPrompt(chatId, prompt) {
       console.log(`Process exited with code: ${code}`);
       
       let outputToSend = stdoutData;
-      if (cliCommand === 'agy') {
-        if (accumulatedHistory && outputToSend.startsWith(accumulatedHistory)) {
-          outputToSend = outputToSend.substring(accumulatedHistory.length);
-        } else if (accumulatedHistory) {
-          // Fuzzy match fallback: check if trimmed output starts with trimmed history
-          const trimmedHist = accumulatedHistory.trim();
+      if (cliCommand === 'agy' && accumulatedHistory) {
+        // Robust suffix matching: find the last 40 chars of history in the new output
+        const histTrimmed = accumulatedHistory.trim();
+        const suffixLength = Math.min(40, histTrimmed.length);
+        const searchSuffix = histTrimmed.slice(-suffixLength);
+        
+        const splitIdx = outputToSend.lastIndexOf(searchSuffix);
+        if (splitIdx !== -1) {
+          outputToSend = outputToSend.substring(splitIdx + suffixLength).trim();
+        } else {
+          // Fallback if suffix not found
+          const trimmedHist = histTrimmed;
           const trimmedOut = outputToSend.trim();
           if (trimmedOut.startsWith(trimmedHist)) {
-            const idx = outputToSend.indexOf(trimmedHist);
-            if (idx !== -1) {
-              outputToSend = outputToSend.substring(idx + trimmedHist.length);
-            }
+            outputToSend = trimmedOut.substring(trimmedHist.length).trim();
           }
         }
-        if (stdoutData) {
-          accumulatedHistory = stdoutData;
-        }
+      }
+      
+      if (cliCommand === 'agy' && stdoutData.trim()) {
+        accumulatedHistory = stdoutData;
       }
 
       const finalOutput = outputToSend.trim() || stderrData.trim();
@@ -175,7 +179,7 @@ async function runOneOffPrompt(chatId, prompt) {
 async function runBridge() {
   let lastUpdateId = 0;
   console.log('\n=========================================');
-  console.log('🤖 AgyMobile: Your Agentic Remote Shell');
+  console.log('🤖 Agy Telegram Bridge: Your Agentic Remote Shell');
   console.log(`🔒 Security active: Only responding to User ID ${ALLOWED_USER_ID}`);
   console.log(`🔌 Process Target: ${cliCommand} (Stateless Continue Mode)`);
   console.log('=========================================\n');
@@ -183,7 +187,7 @@ async function runBridge() {
   // Welcome user on boot
   await telegramCall('sendMessage', {
     chat_id: ALLOWED_USER_ID,
-    text: `🤖 *AgyMobile is online & connected!*\n\nI have configured a seamless remote connection to *${cliCommand}* on your computer.\n\n📱 *How to use:*\n• Just type any instruction to code, edit files, or chat.\n• Send \`/reset\` to start a fresh conversation session.`,
+    text: `🤖 *Agy Telegram Bridge is online & connected!*\n\nI have configured a seamless remote connection to *${cliCommand}* on your computer.\n\n📱 *How to use:*\n• Just type any instruction to code, edit files, or chat.\n• Send \`/reset\` to start a fresh conversation session.`,
     parse_mode: 'Markdown'
   });
 

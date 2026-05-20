@@ -1,6 +1,6 @@
-# 🤖 AgyMobile: Secure Remote Agentic Shell & Hook System
+# 🤖 Agy Telegram Bridge: Secure Remote Agentic Shell & Hook System
 
-AgyMobile is a secure, interactive remote bridge and command-auditing hook system for the **Antigravity CLI** (`agy`) over Telegram. It enables you to securely interact with your local development environment, code, edit files, and run commands directly from your mobile phone.
+Agy Telegram Bridge is a secure, interactive remote bridge and command-auditing hook system for the **Antigravity CLI** (`agy`) over Telegram. It enables you to securely interact with your local development environment, code, edit files, and run commands directly from your mobile phone.
 
 ---
 
@@ -92,7 +92,7 @@ To register the command approval/audit hook in your Antigravity environment, cre
 
 ---
 
-### Step 4: Run the AgyMobile Bridge
+### Step 4: Run the Agy Telegram Bridge
 Start the long-polling secure remote bridge:
 
 ```bash
