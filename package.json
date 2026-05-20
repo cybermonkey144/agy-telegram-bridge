@@ -1,0 +1,10 @@
+{
+  "name": "agymobile-bridge",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Persistent Antigravity CLI Telegram Bridge",
+  "main": "agy_bridge.js",
+  "dependencies": {
+    "dotenv": "^17.4.2"
+  }
+}
