@@ -115,7 +115,8 @@ function startCli() {
 
   console.log(`🚀 Spawning persistent ${cliCommand} session...`);
   
-  cliProcess = spawn(cliCommand, [], {
+  // Wrap with stdbuf -oL -eL to force line-buffering and prevent buffering issues in pipes
+  cliProcess = spawn('stdbuf', ['-oL', '-eL', cliCommand], {
     cwd: '/home/clark/agy_zone',
     env: {
       ...process.env,
