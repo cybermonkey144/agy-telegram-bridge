@@ -34,6 +34,7 @@ try {
 }
 
 let cliProcess = null;
+let isResetting = false;
 let outputBuffer = '';
 let flushTimer = null;
 
@@ -127,11 +128,18 @@ function startCli() {
   cliProcess.stdout.on('data', handleOutput);
   cliProcess.stderr.on('data', handleOutput);
 
-  cliProcess.on('close', (code) => {
-    console.log(`⚠️ Active session terminated with code: ${code}`);
+  cliProcess.on('close', (code, signal) => {
+    console.log(`⚠️ Active session terminated with code: ${code}, signal: ${signal}`);
+    
+    if (isResetting) {
+      isResetting = false;
+      startCli();
+      return;
+    }
+
     telegramCall('sendMessage', {
       chat_id: ALLOWED_USER_ID,
-      text: `⚠️ *Session Closed*: The background CLI process terminated (exit code: ${code}).\nAutomatically restarting a fresh session...`,
+      text: `⚠️ *Session Closed*: The background CLI process terminated (exit code: ${code}, signal: ${signal}).\nAutomatically restarting a fresh session...`,
       parse_mode: 'Markdown'
     });
     // Auto-restart
@@ -199,7 +207,12 @@ async function runBridge() {
                 text: '🧹 *Resetting*: Gracefully killing active session and rebooting clean workspace...',
                 parse_mode: 'Markdown'
               });
-              startCli();
+              if (cliProcess) {
+                isResetting = true;
+                cliProcess.kill();
+              } else {
+                startCli();
+              }
               continue;
             }
 
