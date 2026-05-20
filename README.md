@@ -11,13 +11,14 @@ AgyMobile is a secure, interactive remote bridge and command-auditing hook syste
    * **Audited YOLO Mode (Default)**: Automatically runs commands immediately, but logs a notification showing the exact shell command to your phone in real time.
    * **Interactive Approval Mode**: Prompts your phone with inline `[ Approve ✅ ]` and `[ Reject ❌ ]` buttons, pausing command execution until authorized.
 3. **🛡️ ID Whitelisting**: Strictly restricts bot command parsing and approval callback queries to a single, whitelisted Telegram User ID to prevent unauthorized remote execution.
+4. **🐚 Automatic Shell Fallback**: If the `agy` CLI binary is not present or installed in the target system's `PATH`, the bridge automatically falls back to spawning a secure `bash` shell, allowing full remote control of the server via standard shell commands.
 
 ---
 
 ## 📋 Prerequisites
 
 * **Node.js**: Version 18.0.0 or higher (for native async `fetch` support).
-* **Antigravity CLI (`agy`)**: Native executable installed and accessible in the system `PATH`.
+* **Antigravity CLI (`agy`)** *(Optional)*: Native executable installed and accessible in the system `PATH`. If not found, the bridge automatically falls back to `bash` execution.
 * **Telegram Bot**: A private bot token created via `@BotFather`.
 * **Telegram User ID**: Your personal Telegram ID (obtainable from bots like `@userinfobot`).
 
@@ -25,12 +26,26 @@ AgyMobile is a secure, interactive remote bridge and command-auditing hook syste
 
 ## 🛠️ Step-by-Step Installation
 
-### Step 1: Clone and Install Dependencies
-Clone this repository to the target machine, navigate to the directory, and install the base dependency (`dotenv` for loading secrets):
+### Step 1: Deploy Files to Target Machine
 
+You can set up the files on another system in one of two ways:
+
+#### Option A: Clone from Git (Recommended)
+If your repository is hosted online:
 ```bash
 git clone <repository-url> agy_zone
 cd agy_zone
+npm install
+```
+
+#### Option B: Manual Folder Copy
+Copy the folder directly from your current machine to the target system using `scp`, `rsync`, or by transferring a zip file:
+```bash
+# Example copying via rsync (excluding node_modules)
+rsync -avz --exclude 'node_modules' /home/clark/agy_zone/ user@target-system:/path/to/agy_zone/
+
+# Navigate and install dependencies
+cd /path/to/agy_zone
 npm install
 ```
 
