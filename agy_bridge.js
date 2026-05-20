@@ -34,6 +34,7 @@ try {
 }
 
 let hasStarted = false;
+let accumulatedHistory = '';
 
 // Helper: send HTTP request to Telegram Bot API
 async function telegramCall(method, body = {}) {
@@ -131,9 +132,30 @@ async function runOneOffPrompt(chatId, prompt) {
 
     p.on('close', async (code) => {
       console.log(`Process exited with code: ${code}`);
-      const output = stdoutData.trim() || stderrData.trim();
-      if (output) {
-        await sendSplitMessages(chatId, output);
+      
+      let outputToSend = stdoutData;
+      if (cliCommand === 'agy') {
+        if (accumulatedHistory && outputToSend.startsWith(accumulatedHistory)) {
+          outputToSend = outputToSend.substring(accumulatedHistory.length);
+        } else if (accumulatedHistory) {
+          // Fuzzy match fallback: check if trimmed output starts with trimmed history
+          const trimmedHist = accumulatedHistory.trim();
+          const trimmedOut = outputToSend.trim();
+          if (trimmedOut.startsWith(trimmedHist)) {
+            const idx = outputToSend.indexOf(trimmedHist);
+            if (idx !== -1) {
+              outputToSend = outputToSend.substring(idx + trimmedHist.length);
+            }
+          }
+        }
+        if (stdoutData) {
+          accumulatedHistory = stdoutData;
+        }
+      }
+
+      const finalOutput = outputToSend.trim() || stderrData.trim();
+      if (finalOutput) {
+        await sendSplitMessages(chatId, finalOutput);
       } else {
         await telegramCall('sendMessage', {
           chat_id: chatId,
@@ -202,6 +224,7 @@ async function runBridge() {
             // Check for /reset command
             if (prompt === '/reset' || prompt === '/restart') {
               hasStarted = false; // Reset the continuation flag
+              accumulatedHistory = ''; // Clear accumulated history buffer
               await telegramCall('sendMessage', {
                 chat_id: ALLOWED_USER_ID,
                 text: '🧹 *Reset completed*: Next message will start a fresh conversation session.',
